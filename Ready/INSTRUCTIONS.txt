@@ -1,0 +1,172 @@
+ForkGuard — Windows 11 VM test package
+======================================
+
+Contents
+--------
+ForkGuard.sys          KMDF x64 driver
+ForkGuard.cer          public test certificate used to sign the driver
+forkguard.exe          terminal user interface
+VC143 CRT x64 DLLs     runtime libraries required by forkguard.exe
+ForkGuard-driver.pdb   driver symbols for WinDbg
+forkguard-app.pdb      application symbols
+Install-ForkGuard.ps1  imports the certificate, copies and starts the driver
+Stop-ForkGuard.ps1     stops the driver
+Start-ForkGuard.ps1    starts the installed driver again
+Uninstall-ForkGuard.ps1 stops and removes the service and SYS file
+
+Important
+---------
+This is a test build intended only for a VM. The driver was built with the
+one-time SpectreMitigation=false parameter because the Visual Studio Installer
+failed to install the Spectre libraries with error 5007. Do not use this build
+on a host or in a production environment.
+
+The driver is signed with the WDKTestCert certificate. The installation script
+adds ForkGuard.cer to the LocalMachine\Root and
+LocalMachine\TrustedPublisher trusted stores on the VM. Windows needs this to
+trust the test signature. Test signing must be enabled in the guest OS; changing
+the BCD requires restarting the VM.
+
+Copying the package from the host to the VM (PowerShell on the host)
+-------------------------------------------------------------------
+You can use PowerShell Direct and an existing encrypted credential:
+
+    $vmName = 'ForkGuard-Test-VM'
+    $sourcePackage = 'C:\Path\To\ForkGuard\Ready'
+    $vmPackagePath = 'C:\Users\Public\Desktop\Ready'
+    $credentialPath = 'C:\Path\To\vm-credential.xml'
+    $cred = Import-Clixml -LiteralPath $credentialPath
+    $session = New-PSSession -VMName $vmName -Credential $cred
+    Invoke-Command -Session $session -ScriptBlock {
+        New-Item -ItemType Directory -Path 'C:\Users\Public\Desktop\Ready' -Force | Out-Null
+    }
+    Copy-Item -Path (Join-Path $sourcePackage '*') -Destination $vmPackagePath -ToSession $session -Recurse -Force
+    Remove-PSSession $session
+
+Running on the VM
+-----------------
+1. Sign in to `ForkGuard-Test-VM` and open PowerShell as administrator.
+2. Go to the package folder and run the installer:
+
+    Set-Location 'C:\Users\Public\Desktop\Ready'
+    .\Install-ForkGuard.ps1
+
+   The script copies ForkGuard.sys to C:\Windows\System32\drivers, registers
+   the ForkGuard kernel service with manual startup, and starts it. An INF is
+   not required because this is a non-PnP KMDF control driver.
+
+3. In the same elevated PowerShell session, start the application:
+
+    .\forkguard.exe
+
+4. The application interface is in English. If no command is saved, the
+   **Command** row defaults to the unbounded `fork_bomb.cmd` beside
+   `forkguard.exe`. Confirm the driver is available and the intended limits,
+   then select **Launch and monitor**. The defaults are 90% CPU for 2 seconds, 2 active
+   direct children per process, a maximum of 32 active processes in the tree
+   (including the root process), and 128 MiB of private committed memory.
+   The driver enforces the process tree limit: excess process creation is
+   blocked, then the application terminates the remaining tree. The application
+   monitors CPU and RAM. Press F5 or select **Save settings** to save changes.
+   Press Esc while monitoring to terminate the monitored tree.
+
+   When the run ends, the application shows the runtime, number of processes
+   created (including the root process), peak concurrent process count reported
+   by the driver, number of blocked attempts, peak sampled private committed
+   memory for the tree, root process, and largest process, and peak CPU usage.
+   Memory values are sampled and represent private commit, not physical working
+   set.
+
+   Use harmless test commands only. For example:
+
+    cmd.exe /c timeout /t 20
+
+5. After exiting the application, stop the driver if you are ending the test
+   session:
+
+    .\Stop-ForkGuard.ps1
+
+   To start it again later, run `sc.exe start ForkGuard` or
+   `.\Start-ForkGuard.ps1`. Check the service state with
+   `sc.exe query ForkGuard`.
+
+Uninstalling from the VM
+------------------------
+Run this in an elevated PowerShell session:
+
+    .\Uninstall-ForkGuard.ps1
+
+The script intentionally leaves the test certificate in the trusted stores
+because other test drivers may use it. Remove it manually only if you know it
+is no longer needed.
+
+WinDbg
+------
+ForkGuard-driver.pdb corresponds to ForkGuard.sys; forkguard-app.pdb
+corresponds to forkguard.exe. Keep these files beside their matching binaries.
+Debug the kernel from the host over the configured KDNET connection.
+
+Memory limit and interface updates
+----------------------------------
+The **Tree memory limit (MiB)** setting limits the total private committed
+memory for the monitored process tree. The initial value is 128 MiB; the arrow
+keys change it in 64 MiB increments. The setting is saved as `memory_limit_mib`
+in `%LOCALAPPDATA%\ForkGuard\forkguard.ini`.
+
+The application limits the monitored tree through a Windows Job Object
+(`JOB_OBJECT_LIMIT_JOB_MEMORY`). The commit limit is the lower of **Tree memory
+limit** and the estimated available memory before the VM RAM stop threshold.
+The default VM RAM maximum is 75%; the tree is stopped at 70%, leaving a 5
+percentage point margin. Use the arrow keys to change the maximum in 1
+percentage point increments. It is saved as `vm_memory_limit_percent` in
+`%LOCALAPPDATA%\ForkGuard\forkguard.ini`.
+
+The application measures total physical VM RAM usage with
+`GlobalMemoryStatusEx` every 100 ms and terminates the monitored tree when the
+stop threshold is reached. The tree's total private commit is still sampled
+every 250 ms. The Job Object limits commit for processes in the tree; it is not
+a hard limit on physical RAM for the entire VM. The safeguard applies to
+processes started by ForkGuard and cannot guarantee that unrelated processes,
+the kernel, or the file cache will not raise total VM usage above 75%.
+
+For a limited safeguard test, run `forkguard.exe --self-test-memory-guard`.
+The test requests up to 2 GiB, but the Job Object caps allocations at a safe
+budget. The temporary threshold is calculated from the current baseline and
+does not change settings saved in the UI.
+
+`fork_bomb.cmd` is an unbounded process-tree test using `%0|%0`. Run it only
+through ForkGuard in the disposable VM. Before launching, confirm that the UI
+shows the driver as available and the intended limits. Never start this script
+directly from Explorer or a command prompt; without ForkGuard monitoring it,
+the script can exhaust the VM.
+
+Process tree limit
+------------------
+The **Max processes in tree (including root)** setting is enforced in the
+driver's process creation callback. The default is 128; the range is 1–65536.
+The root process counts toward the limit. The driver provides run statistics
+to the application through IOCTL. Once the limit is reached, excess process
+creation is rejected and the application terminates the monitored tree. The
+setting is saved as `max_tree_processes`.
+
+Periodic driver report in WinDbg
+--------------------------------
+While monitoring is active, the driver reports the tree state about every
+100 ms: root PID, current and peak process counts, number of processes created,
+configured limits, rejected attempts, and allocation errors. Reporting stops
+after the application unregisters the root. The timer runs at PASSIVE_LEVEL and
+is rearmed after each report.
+
+In WinDbg, break into the target, enable INFO-level IHV driver messages, and
+resume execution:
+
+    ed nt!Kd_IHVDRIVER_Mask 0x8
+    g
+
+Entries start with `ForkGuard:`. Debug output is buffer-limited and intended
+for diagnostics in the VM.
+
+When the application reads events through `IOCTL_FG_GET_EVENTS`, the driver
+prints each returned event before completing the request: its type, process
+and parent PIDs, counters, and status. The application receives the event and
+then terminates the monitored tree. These entries also use INFO level.

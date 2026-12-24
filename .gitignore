@@ -1,0 +1,23 @@
+﻿# Visual Studio and build output
+.vs/
+out/
+[Bb]in/
+[Oo]bj/
+*.user
+*.suo
+*.vcxproj.user
+
+# Local machine notes, diagnostics, and credentials
+.codex/
+AGENTS.md
+Progress.txt
+Error.txt
+cyble.txt
+Screenshots/
+
+# Packaged binaries and debug artifacts
+Ready/*.sys
+Ready/*.exe
+Ready/*.dll
+Ready/*.pdb
+Ready/*.cer

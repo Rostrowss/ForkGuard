@@ -1,0 +1,24 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "ForkGuard", "Source\Driver\ForkGuard\ForkGuard.vcxproj", "{92783AAC-51A4-4B5B-9CE7-12679819D323}"
+EndProject
+Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "ForkGuardCtl", "Source\App\ForkGuardCtl\ForkGuardCtl.vcxproj", "{21F4C8DC-99A3-4DFB-AB69-5A4DF4DD816B}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|x64 = Debug|x64
+		Release|x64 = Release|x64
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{92783AAC-51A4-4B5B-9CE7-12679819D323}.Debug|x64.ActiveCfg = Debug|x64
+		{92783AAC-51A4-4B5B-9CE7-12679819D323}.Debug|x64.Build.0 = Debug|x64
+		{92783AAC-51A4-4B5B-9CE7-12679819D323}.Release|x64.ActiveCfg = Release|x64
+		{92783AAC-51A4-4B5B-9CE7-12679819D323}.Release|x64.Build.0 = Release|x64
+		{21F4C8DC-99A3-4DFB-AB69-5A4DF4DD816B}.Debug|x64.ActiveCfg = Debug|x64
+		{21F4C8DC-99A3-4DFB-AB69-5A4DF4DD816B}.Debug|x64.Build.0 = Debug|x64
+		{21F4C8DC-99A3-4DFB-AB69-5A4DF4DD816B}.Release|x64.ActiveCfg = Release|x64
+		{21F4C8DC-99A3-4DFB-AB69-5A4DF4DD816B}.Release|x64.Build.0 = Release|x64
+	EndGlobalSection
+EndGlobal
